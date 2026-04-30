@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Rooms Chat</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+
+        input, textarea {
+            width: 220px;
+            padding: 6px;
+            margin: 4px 0;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+
+        textarea {
+            height: 60px;
+            resize: none;
+        }
+
+        button {
+            padding: 6px 10px;
+            margin-right: 5px;
+        }
+
+        #chat {
+            height: 380px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .msg {
+            max-width: 70%;
+            padding: 8px 12px;
+            border-radius: 14px;
+            display: flex;
+            flex-direction: column;
+            word-wrap: break-word;
+        }
+
+        .me {
+            align-self: flex-end;
+            background: #DCF8C6;
+        }
+
+        .other {
+            align-self: flex-start;
+            background: #E3F2FD;
+        }
+
+        .name {
+            font-size: 12px;
+            opacity: 0.7;
+            margin-bottom: 3px;
+        }
+
+        .text {
+            font-size: 14px;
+        }
+
+        .time {
+            font-size: 10px;
+            opacity: 0.5;
+            margin-top: 4px;
+            align-self: flex-end;
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>Rooms Chat</h2>
+
+<input id="room" placeholder="Room">
+<br>
+
+<input id="name" placeholder="Name">
+<br>
+
+<textarea id="message" placeholder="Message"></textarea>
+<br>
+
+<button onclick="connect()">Connect</button>
+<button onclick="sendMessage()">Send</button>
+
+<div id="chat"></div>
+
+<script>
+    let socket = null;
+
+    const clientId = localStorage.getItem("clientId")
+    || crypto.randomUUID();
+
+localStorage.setItem("clientId", clientId);
+
+    function getColor(id) {
+    let hash = 0;
+    for (let i = 0; i < id.length; i++) {
+        hash = id.charCodeAt(i) + ((hash << 5) - hash);
+    }
+
+    const colors = [
+        "#DCF8C6",
+        "#E3F2FD",
+        "#FCE4EC",
+        "#FFF3E0",
+        "#E8F5E9",
+        "#F3E5F5"
+    ];
+
+    return colors[Math.abs(hash) % colors.length];
+    }
+
+    function connect() {
+        const room = document.getElementById("room").value || "general";
+
+        console.log("Connecting room:", room);
+
+        socket = new WebSocket("ws://localhost:8080/chat?room=" + room);
+
+        socket.onopen = () => {
+            console.log("CONNECTED");
+        };
+
+        socket.onerror = (e) => {
+            console.log("WS ERROR", e);
+        };
+
+        socket.onclose = (e) => {
+            console.log("CLOSED", e);
+        };
+
+        socket.onclose = () => {
+            console.log("RECONNECTING...");
+            setTimeout(connect, 2000);
+        };
+
+        socket.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+
+            const chat = document.getElementById("chat");
+            const myName = document.getElementById("name").value;
+
+            const isMe = data.sender === myName;
+
+            const msg = document.createElement("div");
+            msg.classList.add("msg");
+            msg.classList.add(isMe ? "me" : "other");
+
+            const name = document.createElement("div");
+            name.classList.add("name");
+            name.textContent = data.sender;
+
+            const text = document.createElement("div");
+            text.classList.add("text");
+            text.textContent = data.content;
+
+            const time = document.createElement("div");
+            time.classList.add("time");
+
+            const d = new Date();
+            time.textContent =
+                d.getHours().toString().padStart(2, '0') + ":" +
+                d.getMinutes().toString().padStart(2, '0');
+
+            msg.appendChild(name);
+            msg.appendChild(text);
+            msg.appendChild(time);
+
+            chat.appendChild(msg);
+            chat.scrollTop = chat.scrollHeight;
+        };
+    }
+
+    function sendMessage() {
+        const name = document.getElementById("name").value;
+        const message = document.getElementById("message").value;
+
+        console.log("SEND CLICKED");
+        console.log("STATE:", socket?.readyState);
+
+        if (!socket) {
+            console.log("NO SOCKET");
+            return;
+        }
+
+        if (socket.readyState !== WebSocket.OPEN) {
+            console.log("NOT CONNECTED");
+            return;
+        }
+
+        if (!message.trim()) {
+            console.log("EMPTY MESSAGE");
+            return;
+        }
+    const payload = {
+        messageId: crypto.randomUUID(),   // ← ВОТ СЮДА
+        sender: name,
+        content: message,
+        clientId: clientId
+    };
+
+        console.log("SENDING:", payload);
+
+        socket.send(JSON.stringify(payload));
+
+        document.getElementById("message").value = "";
+        document.getElementById("message").focus();
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        document.getElementById("message").addEventListener("keydown", function(e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+    });
+
+</script>
+
+</body>
+</html>
+
